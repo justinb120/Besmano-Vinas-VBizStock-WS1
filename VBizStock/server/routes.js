@@ -1,10 +1,6 @@
 require("dotenv").config();
-const crypto = require("crypto");
 const express = require("express");
 const { Pool, types } = require("pg");
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
-const cookieParser = require("cookie-parser");
 const cors = require("cors");
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -12,9 +8,6 @@ if (!DATABASE_URL) {
   console.error("DATABASE_URL is not set. Add it in Vercel -> Settings -> Environment Variables.");
 }
 const isLocalDb = /@(localhost|127\.0\.0\.1)[:/]/.test(DATABASE_URL || "");
-const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString("hex"); 
-const COOKIE_NAME = "vbizstock_token";
-const SESSION_HOURS = 8;
 const RESET_KEY = "sales_total_reset_through_id";
 
 // Return plain numbers and date strings, which is what the frontend expects.
@@ -107,241 +100,12 @@ const statusIn = (s) => {
 };
 const noContent = (res) => res.status(204).end();
 const notFound = (what) => new HttpError(404, `${what} not found.`);
-function checkPassword(password) {
-  if (typeof password !== "string" || password.length < 8)
-    throw bad("Passwords must contain at least 8 characters.");
-}
-
-
-
-
-
-/* ------------------------------------------------------------------ */
-/* Auth middleware                                                     */
-/* ------------------------------------------------------------------ */
-const USER_SELECT = `SELECT u.user_id, u.username, u.first_name, u.last_name, u.is_active, r.role_name AS role
-                     FROM users u JOIN role r ON r.role_id = u.role_id`;
-
-async function requireAuth(req, res, next) {
-  try {
-    const isPublicCrud = /^\/(products|categories|sales)(\/|$)/.test(req.path);
-    const isPublicDashboardRead = req.method === "GET" && req.path === "/dashboard";
-    if (isPublicCrud || isPublicDashboardRead) {
-      if (isPublicCrud) {
-        const { rows } = await db.query(
-          `${USER_SELECT} WHERE u.is_active = 1 ORDER BY u.user_id LIMIT 1`,
-        );
-        req.user = rows[0] || null;
-      } else {
-        req.user = null;
-      }
-      req.publicCrud = true;
-      return next();
-    }
-    const token = req.cookies[COOKIE_NAME];
-    if (!token) throw new HttpError(401, "Please sign in.");
-    let payload;
-    try {
-      payload = jwt.verify(token, JWT_SECRET);
-    } catch {
-      throw new HttpError(401, "Your session has expired. Please sign in again.");
-    }
-    const { rows } = await db.query(`${USER_SELECT} WHERE u.user_id = ?`, [payload.uid]);
-    if (!rows.length || !rows[0].is_active) throw new HttpError(401, "Account is not available.");
-    req.user = rows[0];
-    next();
-  } catch (error) {
-    next(error);
-  }
-}
-const requireRole = (...roles) => (req, res, next) =>
-  req.publicCrud || roles.includes(req.user.role) ? next() : next(new HttpError(403, "You do not have permission to do that."));
-const adminOnly = requireRole("Admin");
-const staffOnly = requireRole("Staff");
-
-function getActorId(req) {
-  if (!req.user?.user_id) throw new HttpError(409, "An active user is required in Supabase to record this change.");
-  return req.user.user_id;
-}
-
-function startSession(res, userId) {
-  const token = jwt.sign({ uid: userId }, JWT_SECRET, { expiresIn: `${SESSION_HOURS}h` });
-  res.cookie(COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    maxAge: SESSION_HOURS * 3600 * 1000,
-  });
-}
-
-
-
-
-
 /* ------------------------------------------------------------------ */
 /* Router                                                             */
 /* ------------------------------------------------------------------ */
 const api = express.Router();
 api.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173" }));
 api.use(express.json({ limit: "100kb" }));
-api.use(cookieParser());
-
-
-
-/* ---- Auth ---- */
-api.get("/auth/status", wrap(async (req, res) => {
-  const { rows: [{ n }] } = await db.query("SELECT COUNT(*) AS n FROM users");
-  res.json({ needsSetup: n === 0 });
-}));
-
-api.post("/auth/setup", wrap(async (req, res) => {
-  const b = req.body || {};
-  const first = text(b.first_name, "First name", 50);
-  const last = text(b.last_name, "Last name", 50);
-  const username = text(b.username, "Username", 50).toLowerCase();
-  checkPassword(b.password);
-  if (b.password !== b.confirm_password) throw bad("The passwords do not match.");
-  const hash = await bcrypt.hash(b.password, 10);
-  const userId = await withTx(async (conn) => {
-    // FOR UPDATE is not allowed with COUNT(*) in PostgreSQL; lock the table to serialise first-run setup.
-    await conn.query("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE");
-    const { rows: [{ n }] } = await conn.query("SELECT COUNT(*) AS n FROM users");
-    if (n > 0) throw new HttpError(403, "Setup is already complete. Please sign in.");
-    const { rows: [role] } = await conn.query("SELECT role_id FROM role WHERE role_name = 'Admin'");
-    const { rows: [created] } = await conn.query(
-      "INSERT INTO users (role_id, username, password_hash, first_name, last_name, is_active) VALUES (?,?,?,?,?,1) RETURNING user_id",
-      [role.role_id, username, hash, first, last],
-    );
-    return created.user_id;
-  });
-  startSession(res, userId);
-  const { rows } = await db.query(`${USER_SELECT} WHERE u.user_id = ?`, [userId]);
-  res.status(201).json({ user: rows[0] });
-}));
-
-api.post("/auth/login", wrap(async (req, res) => {
-  const username = String(req.body?.username || "").trim().toLowerCase();
-  const password = String(req.body?.password || "");
-  const { rows } = await db.query(
-    `SELECT u.user_id, u.username, u.first_name, u.last_name, u.is_active, r.role_name AS role,
-            u.password_hash AS _hash
-     FROM users u JOIN role r ON r.role_id = u.role_id WHERE u.username = ?`,
-    [username],
-  );
-  const row = rows[0];
-  const ok = row && row.is_active && (await bcrypt.compare(password, row._hash));
-  if (!ok) throw new HttpError(401, "Incorrect username or password.");
-  delete row._hash;
-  startSession(res, row.user_id);
-  res.json({ user: row });
-}));
-
-api.post("/auth/logout", (req, res) => {
-  res.clearCookie(COOKIE_NAME);
-  res.json({ ok: true });
-});
-
-api.get("/auth/me", requireAuth, (req, res) => res.json({ user: req.user }));
-
-
-
-/* Everything below requires a signed-in user */
-api.use(requireAuth);
-
-
-
-
-/* ---- Lookups ---- */
-api.get("/roles", wrap(async (req, res) => {
-  const { rows } = await db.query("SELECT role_id, role_name FROM role ORDER BY role_id");
-  res.json(rows);
-}));
-
-/* ---- Users (admin) ---- */
-const getUser = async (conn, id) => (await conn.query(`${USER_SELECT} WHERE u.user_id = ?`, [id])).rows[0];
-
-api.get("/users/:id", adminOnly, wrap(async (req, res) => {
-  const user = await getUser(db, idParam(req.params.id));
-  if (!user) throw notFound("User");
-  res.json(user);
-}));
-
-api.get("/users", adminOnly, wrap(async (req, res) => {
-  const { rows } = await db.query(`${USER_SELECT} ORDER BY u.user_id`);
-  res.json(rows);
-}));
-
-async function assertAdminRemains(conn) {
-  const { rows: [{ n }] } = await conn.query(
-    `SELECT COUNT(*) AS n FROM users u JOIN role r ON r.role_id = u.role_id
-     WHERE r.role_name = 'Admin' AND u.is_active = 1`,
-  );
-  if (n < 1) throw bad("At least one active admin account must remain.");
-}
-
-function userFields(b) {
-  const role = b.role;
-  if (!["Admin", "Staff"].includes(role)) throw bad("Choose a valid role.");
-  const active = Number(b.is_active);
-  if (![0, 1].includes(active)) throw bad("Choose a valid status.");
-  return {
-    first: text(b.first_name, "First name", 50),
-    last: text(b.last_name, "Last name", 50),
-    username: text(b.username, "Username", 50).toLowerCase(),
-    role,
-    active,
-  };
-}
-
-api.post("/users", adminOnly, wrap(async (req, res) => {
-  const f = userFields(req.body || {});
-  checkPassword(req.body.password);
-  if (req.body.password !== req.body.confirm_password) throw bad("The passwords do not match.");
-  const hash = await bcrypt.hash(req.body.password, 10);
-  const { rows: [role] } = await db.query("SELECT role_id FROM role WHERE role_name = ?", [f.role]);
-  const { rows: [created] } = await db.query(
-    "INSERT INTO users (role_id, username, password_hash, first_name, last_name, is_active) VALUES (?,?,?,?,?,?) RETURNING user_id",
-    [role.role_id, f.username, hash, f.first, f.last, f.active],
-  );
-  res.status(201).json(await getUser(db, created.user_id));
-}));
-
-api.put("/users/:id", adminOnly, wrap(async (req, res) => {
-  const id = idParam(req.params.id);
-  const f = userFields(req.body || {});
-  const { password, confirm_password } = req.body;
-  let hash = null;
-  if (password || confirm_password) {
-    checkPassword(password);
-    if (password !== confirm_password) throw bad("The passwords do not match.");
-    hash = await bcrypt.hash(password, 10);
-  }
-  if (id === req.user.user_id && f.active === 0) throw bad("You cannot deactivate your own account.");
-  await withTx(async (conn) => {
-    const { rows: [role] } = await conn.query("SELECT role_id FROM role WHERE role_name = ?", [f.role]);
-    const sets = ["role_id=?", "username=?", "first_name=?", "last_name=?", "is_active=?"];
-    const vals = [role.role_id, f.username, f.first, f.last, f.active];
-    if (hash) {
-      sets.push("password_hash=?");
-      vals.push(hash);
-    }
-    const r = await conn.query(`UPDATE users SET ${sets.join(", ")} WHERE user_id=?`, [...vals, id]);
-    if (!r.rowCount) throw new HttpError(404, "User not found.");
-    await assertAdminRemains(conn);
-  });
-  res.json(await getUser(db, id));
-}));
-
-api.delete("/users/:id", adminOnly, wrap(async (req, res) => {
-  const id = idParam(req.params.id);
-  if (id === req.user.user_id) throw bad("You cannot delete the account you are currently using.");
-  await withTx(async (conn) => {
-    const r = await conn.query("DELETE FROM users WHERE user_id = ?", [id]);
-    if (!r.rowCount) throw new HttpError(404, "User not found.");
-    await assertAdminRemains(conn);
-  });
-  noContent(res);
-}));
 
 
 
@@ -360,7 +124,7 @@ api.get("/categories/:id", wrap(async (req, res) => {
   if (!row) throw notFound("Category");
   res.json(row);
 }));
-api.post("/categories", adminOnly, wrap(async (req, res) => {
+api.post("/categories", wrap(async (req, res) => {
   const name = text(req.body?.category_name, "Category name", 50);
   const { rows: [created] } = await db.query(
     "INSERT INTO category (category_name) VALUES (?) RETURNING category_id",
@@ -368,14 +132,14 @@ api.post("/categories", adminOnly, wrap(async (req, res) => {
   );
   res.status(201).json(await getCategory(created.category_id));
 }));
-api.put("/categories/:id", adminOnly, wrap(async (req, res) => {
+api.put("/categories/:id", wrap(async (req, res) => {
   const id = idParam(req.params.id);
   const name = text(req.body?.category_name, "Category name", 50);
   const r = await db.query("UPDATE category SET category_name = ? WHERE category_id = ?", [name, id]);
   if (!r.rowCount) throw notFound("Category");
   res.json(await getCategory(id));
 }));
-api.delete("/categories/:id", adminOnly, wrap(async (req, res) => {
+api.delete("/categories/:id", wrap(async (req, res) => {
   const r = await db.query("DELETE FROM category WHERE category_id = ?", [idParam(req.params.id)]);
   if (!r.rowCount) throw notFound("Category");
   noContent(res);
@@ -435,10 +199,9 @@ function productFields(b) {
   };
 }
 
-api.post("/products", adminOnly, wrap(async (req, res) => {
+api.post("/products", wrap(async (req, res) => {
   const f = productFields(req.body || {});
   const stock = integer(req.body.stock_quantity ?? 0, "Stock quantity");
-  const userId = stock > 0 ? getActorId(req) : null;
   const id = await withTx(async (conn) => {
     const { rows: [created] } = await conn.query(
       `INSERT INTO product (category_id, product_name, sku, unit_price, cost_price, reorder_level, stock_quantity, status)
@@ -448,9 +211,9 @@ api.post("/products", adminOnly, wrap(async (req, res) => {
     const newId = created.product_id;
     if (stock > 0) {
       await conn.query(
-        `INSERT INTO inventory_movement (product_id, user_id, movement_type, quantity, reference_number, remarks)
-         VALUES (?,?, 'STOCK_IN', ?, ?, 'Initial stock')`,
-        [newId, userId, stock, `INITIAL-${newId}`],
+        `INSERT INTO inventory_movement (product_id, movement_type, quantity, reference_number, remarks)
+         VALUES (?,'STOCK_IN', ?, ?, 'Initial stock')`,
+        [newId, stock, `INITIAL-${newId}`],
       );
     }
     return newId;
@@ -458,7 +221,7 @@ api.post("/products", adminOnly, wrap(async (req, res) => {
   res.status(201).json(await getProduct(db, id));
 }));
 
-api.put("/products/:id", adminOnly, wrap(async (req, res) => {
+api.put("/products/:id", wrap(async (req, res) => {
   const id = idParam(req.params.id);
   const f = productFields(req.body || {});
   const stock = integer(req.body.stock_quantity, "Stock quantity");
@@ -474,16 +237,16 @@ api.put("/products/:id", adminOnly, wrap(async (req, res) => {
     const change = stock - current.stock_quantity;
     if (change !== 0) {
       await conn.query(
-        `INSERT INTO inventory_movement (product_id, user_id, movement_type, quantity, reference_number, remarks)
-         VALUES (?,?,?,?,?, 'Stock changed from product update')`,
-        [id, getActorId(req), change > 0 ? "STOCK_IN" : "STOCK_OUT", Math.abs(change), `PRODUCT-UPDATE-${id}`],
+        `INSERT INTO inventory_movement (product_id, movement_type, quantity, reference_number, remarks)
+         VALUES (?, ?, ?, ?, 'Stock changed from product update')`,
+        [id, change > 0 ? "STOCK_IN" : "STOCK_OUT", Math.abs(change), `PRODUCT-UPDATE-${id}`],
       );
     }
   });
   res.json(await getProduct(db, id));
 }));
 
-api.delete("/products/:id", adminOnly, wrap(async (req, res) => {
+api.delete("/products/:id", wrap(async (req, res) => {
   const id = idParam(req.params.id);
   await withTx(async (conn) => {
     const { rows: [sold] } = await conn.query("SELECT COUNT(*) AS n FROM sale_item WHERE product_id = ?", [id]);
@@ -513,16 +276,16 @@ function supplierFields(b) {
 }
 const DUP_SUPPLIER = "That supplier already exists.";
 
-api.get("/suppliers", adminOnly, wrap(async (req, res) => {
+api.get("/suppliers", wrap(async (req, res) => {
   const { rows } = await db.query(`${SUPPLIER_SELECT} ORDER BY supplier_id`);
   res.json(rows);
 }));
-api.get("/suppliers/:id", adminOnly, wrap(async (req, res) => {
+api.get("/suppliers/:id", wrap(async (req, res) => {
   const row = await getSupplier(idParam(req.params.id));
   if (!row) throw notFound("Supplier");
   res.json(row);
 }));
-api.post("/suppliers", adminOnly, wrap(async (req, res) => {
+api.post("/suppliers", wrap(async (req, res) => {
   const f = supplierFields(req.body || {});
   const dup = await db.query("SELECT 1 FROM supplier WHERE LOWER(supplier_name) = LOWER(?)", [f.name]);
   if (dup.rowCount) throw new HttpError(409, DUP_SUPPLIER);
@@ -532,7 +295,7 @@ api.post("/suppliers", adminOnly, wrap(async (req, res) => {
   );
   res.status(201).json(await getSupplier(created.supplier_id));
 }));
-api.put("/suppliers/:id", adminOnly, wrap(async (req, res) => {
+api.put("/suppliers/:id", wrap(async (req, res) => {
   const id = idParam(req.params.id);
   const f = supplierFields(req.body || {});
   const dup = await db.query(
@@ -547,7 +310,7 @@ api.put("/suppliers/:id", adminOnly, wrap(async (req, res) => {
   if (!r.rowCount) throw notFound("Supplier");
   res.json(await getSupplier(id));
 }));
-api.delete("/suppliers/:id", adminOnly, wrap(async (req, res) => {
+api.delete("/suppliers/:id", wrap(async (req, res) => {
   const id = idParam(req.params.id);
   await withTx(async (conn) => {
     await conn.query("DELETE FROM product_supplier WHERE supplier_id = ?", [id]);
@@ -569,11 +332,11 @@ const PS_SELECT = `SELECT ps.product_id, p.product_name, ps.supplier_id, s.suppl
 const getPS = async (pid, sid) =>
   (await db.query(`${PS_SELECT} WHERE ps.product_id = ? AND ps.supplier_id = ?`, [pid, sid])).rows[0];
 
-api.get("/product-suppliers", adminOnly, wrap(async (req, res) => {
+api.get("/product-suppliers", wrap(async (req, res) => {
   const { rows } = await db.query(`${PS_SELECT} ORDER BY p.product_name, s.supplier_name`);
   res.json(rows);
 }));
-api.get("/product-suppliers/:productId/:supplierId", adminOnly, wrap(async (req, res) => {
+api.get("/product-suppliers/:productId/:supplierId", wrap(async (req, res) => {
   const row = await getPS(idParam(req.params.productId), idParam(req.params.supplierId));
   if (!row) throw notFound("Link");
   res.json(row);
@@ -587,7 +350,7 @@ function psFields(b) {
   ];
 }
 const DUP_PS = "That product is already linked to this supplier.";
-api.post("/product-suppliers", adminOnly, wrap(async (req, res) => {
+api.post("/product-suppliers", wrap(async (req, res) => {
   const [pid, sid, code, price] = psFields(req.body || {});
   try {
     await db.query(
@@ -600,7 +363,7 @@ api.post("/product-suppliers", adminOnly, wrap(async (req, res) => {
   }
   res.status(201).json(await getPS(pid, sid));
 }));
-api.put("/product-suppliers/:productId/:supplierId", adminOnly, wrap(async (req, res) => {
+api.put("/product-suppliers/:productId/:supplierId", wrap(async (req, res) => {
   const [pid, sid, code, price] = psFields(req.body || {});
   try {
     const r = await db.query(
@@ -615,7 +378,7 @@ api.put("/product-suppliers/:productId/:supplierId", adminOnly, wrap(async (req,
   }
   res.json(await getPS(pid, sid));
 }));
-api.delete("/product-suppliers/:productId/:supplierId", adminOnly, wrap(async (req, res) => {
+api.delete("/product-suppliers/:productId/:supplierId", wrap(async (req, res) => {
   const r = await db.query("DELETE FROM product_supplier WHERE product_id=? AND supplier_id=?", [
     idParam(req.params.productId),
     idParam(req.params.supplierId),
@@ -629,25 +392,23 @@ api.delete("/product-suppliers/:productId/:supplierId", adminOnly, wrap(async (r
 
 
 /* ---- Inventory movements ---- */
-const MOVEMENT_SELECT = `SELECT m.movement_id, m.product_id, p.product_name, m.user_id,
-         CONCAT(u.first_name, ' ', u.last_name) AS user_name,
+const MOVEMENT_SELECT = `SELECT m.movement_id, m.product_id, p.product_name,
          m.movement_type, m.quantity, m.movement_date, m.reference_number, m.remarks
   FROM inventory_movement m
-  JOIN product p ON p.product_id = m.product_id
-  JOIN users u ON u.user_id = m.user_id`;
+  JOIN product p ON p.product_id = m.product_id`;
 const getMovement = async (id) => (await db.query(`${MOVEMENT_SELECT} WHERE m.movement_id = ?`, [id])).rows[0];
 
-api.get("/movements", adminOnly, wrap(async (req, res) => {
+api.get("/movements", wrap(async (req, res) => {
   const { rows } = await db.query(`${MOVEMENT_SELECT} ORDER BY m.movement_id DESC`);
   res.json(rows);
 }));
-api.get("/movements/:id", adminOnly, wrap(async (req, res) => {
+api.get("/movements/:id", wrap(async (req, res) => {
   const row = await getMovement(idParam(req.params.id));
   if (!row) throw notFound("Movement");
   res.json(row);
 }));
 
-api.post("/movements", adminOnly, wrap(async (req, res) => {
+api.post("/movements", wrap(async (req, res) => {
   const b = req.body || {};
   const productId = idParam(b.product_id);
   const type = b.movement_type;
@@ -662,9 +423,9 @@ api.post("/movements", adminOnly, wrap(async (req, res) => {
     if (p.stock_quantity + delta < 0) throw bad(`Only ${p.stock_quantity} units are in stock.`);
     await conn.query("UPDATE product SET stock_quantity = stock_quantity + ? WHERE product_id = ?", [delta, productId]);
     const { rows: [m] } = await conn.query(
-      `INSERT INTO inventory_movement (product_id, user_id, movement_type, quantity, reference_number, remarks)
-       VALUES (?,?,?,?,?,?) RETURNING movement_id`,
-      [productId, req.user.user_id, type, qty, ref, remarks],
+      `INSERT INTO inventory_movement (product_id, movement_type, quantity, reference_number, remarks)
+       VALUES (?,?,?,?,?) RETURNING movement_id`,
+      [productId, type, qty, ref, remarks],
     );
     return m.movement_id;
   });
@@ -676,20 +437,19 @@ api.post("/movements", adminOnly, wrap(async (req, res) => {
 
 
 // History only: these do not change product stock.
-api.delete("/movements/:id", adminOnly, wrap(async (req, res) => {
+api.delete("/movements/:id", wrap(async (req, res) => {
   const r = await db.query("DELETE FROM inventory_movement WHERE movement_id = ?", [idParam(req.params.id)]);
   if (!r.rowCount) throw new HttpError(404, "Movement not found.");
   noContent(res);
 }));
-api.delete("/movements", adminOnly, wrap(async (req, res) => {
+api.delete("/movements", wrap(async (req, res) => {
   await db.query("DELETE FROM inventory_movement");
   noContent(res);
 }));
 
 /* ---- Sales ---- */
-const SALE_SELECT = `SELECT s.sale_id, s.user_id, CONCAT(u.first_name, ' ', u.last_name) AS user_name,
-         s.sale_date, s.discount, s.total_amount
-  FROM sale s JOIN users u ON u.user_id = s.user_id`;
+const SALE_SELECT = `SELECT s.sale_id, s.sale_date, s.discount, s.total_amount
+  FROM sale s`;
 const saleRef = (id) => `SALE-${String(id).padStart(3, "0")}`;
 const getSale = async (conn, id) => {
   const { rows: [sale] } = await conn.query(`${SALE_SELECT} WHERE s.sale_id = ?`, [id]);
@@ -733,21 +493,21 @@ function saleDiscountFrom(value) {
   return discount;
 }
 
-api.get("/sales", requireRole("Admin", "Staff"), wrap(async (req, res) => {
+api.get("/sales", wrap(async (req, res) => {
   const values = [];
   let filter = "";
   if (req.query.q) {
     const term = `%${String(req.query.q).trim()}%`;
     filter = `WHERE (s.sale_id::text ILIKE ? OR ('SALE-' || LPAD(s.sale_id::text, 3, '0')) ILIKE ?
-              OR CONCAT(u.first_name, ' ', u.last_name) ILIKE ? OR s.sale_date::text ILIKE ?)`;
-    values.push(term, term, term, term);
+              OR s.sale_date::text ILIKE ?)`;
+    values.push(term, term, term);
   }
   const { rows } = await db.query(`${SALE_SELECT} ${filter} ORDER BY s.sale_id DESC`, values);
   res.json(rows.map((s) => ({ ...s, reference: saleRef(s.sale_id) })));
 }));
 
 // Must stay above "/sales/:id" so "items" is not read as an id.
-api.get("/sales/items", requireRole("Admin", "Staff"), wrap(async (req, res) => {
+api.get("/sales/items", wrap(async (req, res) => {
   const { rows } = await db.query(
     `SELECT si.sale_id, si.product_id, p.product_name, si.quantity, si.unit_price, si.discount, si.subtotal
      FROM sale_item si JOIN product p ON p.product_id = si.product_id
@@ -756,17 +516,16 @@ api.get("/sales/items", requireRole("Admin", "Staff"), wrap(async (req, res) => 
   res.json(rows);
 }));
 
-api.get("/sales/:id", requireRole("Admin", "Staff"), wrap(async (req, res) => {
+api.get("/sales/:id", wrap(async (req, res) => {
   const sale = await getSale(db, idParam(req.params.id));
   if (!sale) throw notFound("Sale");
   res.json(sale);
 }));
 
-api.post("/sales", staffOnly, wrap(async (req, res) => {
+api.post("/sales", wrap(async (req, res) => {
   const wanted = saleItemsFrom(req.body);
   const discount = saleDiscountFrom(req.body?.discount);
   const saleDate = saleDateFrom(req.body?.sale_date);
-  const userId = getActorId(req);
   const ids = [...wanted.keys()].sort((a, b) => a - b);
 
   const sale = await withTx(async (conn) => {
@@ -787,8 +546,8 @@ api.post("/sales", staffOnly, wrap(async (req, res) => {
     if (discount > total) throw bad("Discount cannot exceed the sale subtotal.");
     total = Math.round((total - discount) * 100) / 100;
     const { rows: [created] } = await conn.query(
-      "INSERT INTO sale (user_id, sale_date, discount, total_amount) VALUES (?, COALESCE(?, CURRENT_TIMESTAMP), ?, ?) RETURNING sale_id",
-      [userId, saleDate, discount, total],
+      "INSERT INTO sale (sale_date, discount, total_amount) VALUES (COALESCE(?, CURRENT_TIMESTAMP), ?, ?) RETURNING sale_id",
+      [saleDate, discount, total],
     );
     const reference = saleRef(created.sale_id);
     for (const id of ids) {
@@ -800,9 +559,9 @@ api.post("/sales", staffOnly, wrap(async (req, res) => {
       );
       await conn.query("UPDATE product SET stock_quantity = stock_quantity - ? WHERE product_id = ?", [qty, id]);
       await conn.query(
-        `INSERT INTO inventory_movement (product_id, user_id, movement_type, quantity, reference_number)
-         VALUES (?,?, 'STOCK_OUT', ?, ?)`,
-        [id, userId, qty, reference],
+        `INSERT INTO inventory_movement (product_id, movement_type, quantity, reference_number)
+         VALUES (?,'STOCK_OUT', ?, ?)`,
+        [id, qty, reference],
       );
     }
     return getSale(conn, created.sale_id);
@@ -810,12 +569,11 @@ api.post("/sales", staffOnly, wrap(async (req, res) => {
   res.status(201).json(sale);
 }));
 
-api.put("/sales/:id", requireRole("Admin", "Staff"), wrap(async (req, res) => {
+api.put("/sales/:id", wrap(async (req, res) => {
   const id = idParam(req.params.id);
   const wanted = saleItemsFrom(req.body);
   const discount = saleDiscountFrom(req.body?.discount);
   const saleDate = saleDateFrom(req.body?.sale_date);
-  const userId = getActorId(req);
   const sale = await withTx(async (conn) => {
     const { rows: [existing] } = await conn.query("SELECT sale_id FROM sale WHERE sale_id = ? FOR UPDATE", [id]);
     if (!existing) throw notFound("Sale");
@@ -867,9 +625,9 @@ api.put("/sales/:id", requireRole("Admin", "Staff"), wrap(async (req, res) => {
       if (!change) continue;
       await conn.query("UPDATE product SET stock_quantity = stock_quantity + ? WHERE product_id = ?", [change, productId]);
       await conn.query(
-        `INSERT INTO inventory_movement (product_id, user_id, movement_type, quantity, reference_number, remarks)
-         VALUES (?,?,?,?,?, 'Sale updated')`,
-        [productId, userId, change > 0 ? "STOCK_IN" : "STOCK_OUT", Math.abs(change), `${saleRef(id)}-EDIT`],
+        `INSERT INTO inventory_movement (product_id, movement_type, quantity, reference_number, remarks)
+         VALUES (?, ?, ?, ?, 'Sale updated')`,
+        [productId, change > 0 ? "STOCK_IN" : "STOCK_OUT", Math.abs(change), `${saleRef(id)}-EDIT`],
       );
     }
     return getSale(conn, id);
@@ -877,9 +635,8 @@ api.put("/sales/:id", requireRole("Admin", "Staff"), wrap(async (req, res) => {
   res.json(sale);
 }));
 
-api.delete("/sales/:id", requireRole("Admin", "Staff"), wrap(async (req, res) => {
+api.delete("/sales/:id", wrap(async (req, res) => {
   const id = idParam(req.params.id);
-  const userId = getActorId(req);
   await withTx(async (conn) => {
     const { rows: [existing] } = await conn.query("SELECT sale_id FROM sale WHERE sale_id = ? FOR UPDATE", [id]);
     if (!existing) throw notFound("Sale");
@@ -896,9 +653,9 @@ api.delete("/sales/:id", requireRole("Admin", "Staff"), wrap(async (req, res) =>
     for (const item of items) {
       await conn.query("UPDATE product SET stock_quantity = stock_quantity + ? WHERE product_id = ?", [item.quantity, item.product_id]);
       await conn.query(
-        `INSERT INTO inventory_movement (product_id, user_id, movement_type, quantity, reference_number, remarks)
-         VALUES (?,?, 'STOCK_IN', ?, ?, 'Sale deleted; stock returned')`,
-        [item.product_id, userId, item.quantity, `${saleRef(id)}-VOID`],
+        `INSERT INTO inventory_movement (product_id, movement_type, quantity, reference_number, remarks)
+         VALUES (?,'STOCK_IN', ?, ?, 'Sale deleted; stock returned')`,
+        [item.product_id, item.quantity, `${saleRef(id)}-VOID`],
       );
     }
     await conn.query("DELETE FROM sale WHERE sale_id = ?", [id]);
@@ -917,7 +674,7 @@ async function resetThroughId() {
   return rows.length ? Number(rows[0].setting_value) || 0 : 0;
 }
 
-api.get("/dashboard", adminOnly, wrap(async (req, res) => {
+api.get("/dashboard", wrap(async (req, res) => {
   const resetId = await resetThroughId();
   const { rows: [counts] } = await db.query(
     `SELECT (SELECT COUNT(*) FROM product) AS products,
@@ -939,7 +696,7 @@ api.get("/dashboard", adminOnly, wrap(async (req, res) => {
   res.json({ ...counts, total_sales: sales.total, recent_movements: recent, stock_overview: stock });
 }));
 
-api.post("/dashboard/reset-sales", adminOnly, wrap(async (req, res) => {
+api.post("/dashboard/reset-sales", wrap(async (req, res) => {
   const { rows: [{ max_id }] } = await db.query("SELECT COALESCE(MAX(sale_id), 0) AS max_id FROM sale");
   await db.query(
     "INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?) ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value",
@@ -976,7 +733,6 @@ api.use((err, req, res, next) => {
     const c = String(err.constraint || "");
     let msg = "That record already exists.";
     if (c.includes("sku")) msg = "That SKU already exists. Please use a unique SKU.";
-    else if (c.includes("username")) msg = "That username is already in use.";
     else if (c.includes("category_name")) msg = "That category already exists.";
     return res.status(409).json({ error: msg });
   }

@@ -11,17 +11,17 @@ Live site: https://vbizstock.vercel.app/
 - **Full CRUD table:** `product` (Products page: search, view, create, edit, delete).
 - Dashboard displays sales totals, inventory counts, low-stock levels, recent movements, and current stock overview.
 - Sales page provides the staff checkout/cart workflow and read-only sale-item history.
-- **Lookup tables (read-only in the UI dropdowns/list):** `category` (product dropdown, filter, names in the list) and `role`.
-- Other tables used: `supplier`, `product_supplier`, `inventory_movement`, `sale`, `sale_item`, `users`.
+- **Lookup table (read-only in the UI dropdowns/list):** `category` (product dropdown, filter, names in the list).
+- Other tables used: `supplier`, `product_supplier`, `inventory_movement`, `sale`, `sale_item`.
 
-The Products and Sales APIs do not require a login. Sales and stock movements are attributed to the first active user in `users`; add at least one active Supabase user before recording stock changes or sales. Since these APIs are unauthenticated, anyone who can reach the deployed app can change this data.
+The app is open to anyone who can reach the deployed site. Product, supplier, sales, and stock records can be changed without signing in.
 
 ## Project layout
 ```
 index.html, vite.config.mjs      Vite entry/config
 src/                             React app (pages, components, API helper, style.css)
 api/index.js                     Vercel serverless entry -> server/routes.js
-server/routes.js                 Express routes (auth, CRUD, sales) using `pg` -> Supabase
+server/routes.js                 Express routes (CRUD, sales) using `pg` -> Supabase
 server/dev.js                    Local API server (npm run dev)
 vercel.json                      /api/* -> serverless function, everything else -> SPA
 ```
