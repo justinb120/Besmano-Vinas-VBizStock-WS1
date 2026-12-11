@@ -4,6 +4,13 @@ React (Vite) frontend · Express API as Vercel serverless functions · PostgreSQ
 
 Live site: https://vbizstock.vercel.app/
 
+
+## Login
+Admin: username = `admin` / password = `12345678`
+Staff: username = `staff` / password = `12345678`
+(If the `users` table is empty, the login page asks you to create the first Admin.)
+
+
 ## Data
 - Database: the original project export (MySQL) was converted to PostgreSQL and hosted on Supabase.
   - `database/supabase_schema.sql` – converted PostgreSQL schema (already run in Supabase).
@@ -32,10 +39,6 @@ vercel.json                      /api/* -> serverless function, everything else 
 2. Settings -> Environment Variables: `DATABASE_URL` (Supabase pooler string) and `JWT_SECRET`.
 3. Deploy. `vercel.json` already routes `/api/*` to the serverless API and everything else to the React app.
 
-## Login
-Admin: username = `admin` / password = `12345678`
-Staff: username = `staff` / password = `12345678`
-(If the `users` table is empty, the login page asks you to create the first Admin.)
 
 ## Notes
 - `JWT_SECRET` **must** be set in Vercel; without it each serverless instance invents its own secret and logins randomly fail.
