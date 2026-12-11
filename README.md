@@ -6,7 +6,7 @@ Live site: https://vbizstock.vercel.app/
 
 
 ## Login
-Admin: username = `admin` / password = `12345678`
+Admin: username = `admin` / password = `12345678` <br>
 Staff: username = `staff` / password = `12345678`
 (If the `users` table is empty, the login page asks you to create the first Admin.)
 
