@@ -13,7 +13,7 @@ export default function Products() {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
   const [pageError, setPageError] = useState("");
-  const [dialog, setDialog] = useState(null); // add/edit/view product or categories
+  const [dialog, setDialog] = useState(null); // {mode:"add"} | {mode:"edit", product} | {mode:"categories"}
   const [formError, setFormError] = useState("");
 
   const list = products.data || [];
@@ -111,7 +111,6 @@ export default function Products() {
                       ) : null}
                     </td>
                     <td>
-                      <button className="primary-btn update-btn" type="button" onClick={() => setDialog({ mode: "view", product: x })}>View</button>{" "}
                       <button className="primary-btn update-btn" type="button" onClick={() => setDialog({ mode: "edit", product: x })}>Update</button>{" "}
                       <button className="delete-btn" type="button" onClick={() => remove(x)}>Delete</button>
                     </td>
@@ -169,25 +168,6 @@ export default function Products() {
         )}
         <p className="form-error">{formError}</p>
         <button className="primary-btn full-btn" type="submit">{dialog?.mode === "edit" ? "Save Changes" : "Save Product"}</button>
-      </Modal>
-
-      <Modal
-        open={dialog?.mode === "view"}
-        onClose={() => setDialog(null)}
-        title={p?.product_name || "Product details"}
-        subtitle="Product inventory details."
-      >
-        {p && (
-          <dl className="detail-grid">
-            <div><dt>SKU</dt><dd>{p.sku}</dd></div>
-            <div><dt>Category</dt><dd>{p.category_name}</dd></div>
-            <div><dt>Unit price</dt><dd>{money(p.unit_price)}</dd></div>
-            <div><dt>Cost price</dt><dd>{money(p.cost_price)}</dd></div>
-            <div><dt>Stock quantity</dt><dd>{p.stock_quantity}</dd></div>
-            <div><dt>Reorder level</dt><dd>{p.reorder_level}</dd></div>
-            <div><dt>Status</dt><dd>{p.status}</dd></div>
-          </dl>
-        )}
       </Modal>
 
       <CategoriesDialog

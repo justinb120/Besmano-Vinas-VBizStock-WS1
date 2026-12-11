@@ -1,15 +1,22 @@
 import { useEffect, useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../auth.jsx";
 
 const LINKS = [
   { to: "/dashboard", icon: "▦", label: "Dashboard" },
   { to: "/products", icon: "□", label: "Products" },
+  { to: "/movements", icon: "↕", label: "Inventory Movements" },
   { to: "/sales", icon: "₱", label: "Sales" },
+  { to: "/suppliers", icon: "▤", label: "Suppliers" },
+  { to: "/users", icon: "♙", label: "Users" },
 ];
 
 export default function Layout({ title, children }) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const links = user.role === "Staff" ? LINKS.filter((l) => l.to === "/sales") : LINKS;
 
   // The stylesheet opens the mobile sidebar through a class on <body>.
   useEffect(() => {
@@ -37,7 +44,7 @@ export default function Layout({ title, children }) {
           </div>
         </div>
         <nav aria-label="Main navigation">
-          {LINKS.map((l) => (
+          {links.map((l) => (
             <NavLink key={l.to} to={l.to} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
               <span>{l.icon}</span> {l.label}
             </NavLink>
@@ -63,7 +70,24 @@ export default function Layout({ title, children }) {
           </button>
           <div>
             <p className="eyebrow">SMALL BUSINESS MANAGEMENT</p>
-            <h1>{title}</h1>
+            {title === "Dashboard" && <h1>Dashboard</h1>}
+          </div>
+          <div className="user-chip">
+            <div className="avatar">{`${user.first_name[0]}${user.last_name[0]}`.toUpperCase()}</div>
+            <div>
+              <strong>{`${user.first_name} ${user.last_name}`}</strong>
+              <small>{user.role}</small>
+            </div>
+            <button
+              className="logout-btn"
+              type="button"
+              onClick={async () => {
+                await logout();
+                navigate("/login", { replace: true });
+              }}
+            >
+              Log out
+            </button>
           </div>
         </header>
         {children}
