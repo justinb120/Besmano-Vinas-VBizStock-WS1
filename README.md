@@ -1,7 +1,5 @@
 # VBizStock – Sales & Inventory
 
-React (Vite) frontend · Express API as Vercel serverless functions · PostgreSQL on Supabase.
-
 Live site: https://vbizstock.vercel.app/
 
 
