@@ -43,8 +43,8 @@ export default function Products() {
     try {
       if (dialog.mode === "add") await api("POST", "/api/products", data);
       else await api("PUT", `/api/products/${dialog.product.product_id}`, data);
-      setDialog(null);
-      await products.reload();
+      setDialog(null);              // close the pop-up
+      await products.reload();      // ask the server for the list again
     } catch (err) {
       setFormError(err.message);
     }
