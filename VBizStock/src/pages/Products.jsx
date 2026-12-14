@@ -29,7 +29,7 @@ export default function Products() {
       (!cat || String(p.category_id) === cat),
   );
 
-  // Add button
+  // Add product error handling: if there are no categories yet.
   const openAdd = () => {
     if (!cats.length) return setPageError("Add at least one category first (click “Categories”).");
     setPageError("");
@@ -136,7 +136,7 @@ export default function Products() {
       </div>
 
 
-// Add/Update form
+// Add/Update and input user pop-up form
       <Modal
         open={dialog?.mode === "add" || dialog?.mode === "edit"}
         onClose={() => setDialog(null)}
