@@ -33,6 +33,8 @@ export default function Products() {
     setDialog({ mode: "add" });
   };
 
+  /*-----------------------------------------------------------*/
+
   const save = async (e) => {
     const data = formData(e.currentTarget);
     try {
@@ -44,6 +46,7 @@ export default function Products() {
       setFormError(err.message);
     }
   };
+  
 
   const remove = async (p) => {
     if (!window.confirm(`Delete "${p.product_name}"? This cannot be undone.`)) return;
