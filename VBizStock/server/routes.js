@@ -22,7 +22,7 @@ types.setTypeParser(1700, (v) => parseFloat(v)); // numeric / decimal
 types.setTypeParser(1114, (v) => v);             // timestamp -> "YYYY-MM-DD HH:MM:SS"
 types.setTypeParser(1184, (v) => v);             // timestamptz
 
-// Serverless-friendly pool: keep it tiny; Supabase's pooler does the real pooling.
+// Serverless-friendly pool: Supabase's pooler does the real pooling.
 const pool = new Pool({
   connectionString: DATABASE_URL,
   ssl: isLocalDb ? false : { rejectUnauthorized: false },

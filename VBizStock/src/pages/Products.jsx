@@ -1,16 +1,7 @@
-import { 
-  useEffect, useState 
-} from "react";
-
-import { 
-  api, money 
-} from "../api.js";
-
+import { useEffect, useState } from "react";
+import { api, money } from "../api.js";
 import Modal from "../components/Modal.jsx";
-
-import { 
-  formData, useFetch 
-} from "../components/hooks.js";
+import { formData, useFetch } from "../components/hooks.js";
 
 /*
   Products = the main table with full CRUD (Create / Read / Update / Delete).
@@ -30,20 +21,23 @@ export default function Products() {
 
   useEffect(() => setFormError(""), [dialog]);
 
+
+  // Filter products by search query and category selection. The filter is case-insensitive and checks both product name and SKU.
   const rows = list.filter(
     (p) =>
       (p.product_name.toLowerCase().includes(q.toLowerCase()) || p.sku.toLowerCase().includes(q.toLowerCase())) &&
       (!cat || String(p.category_id) === cat),
   );
 
+  // Add button
   const openAdd = () => {
     if (!cats.length) return setPageError("Add at least one category first (click “Categories”).");
     setPageError("");
     setDialog({ mode: "add" });
   };
 
-  /*-----------------------------------------------------------*/
 
+  // Save button
   const save = async (e) => {
     const data = formData(e.currentTarget);
     try {
@@ -57,6 +51,7 @@ export default function Products() {
   };
   
 
+  // Delete button
   const remove = async (p) => {
     if (!window.confirm(`Delete "${p.product_name}"? This cannot be undone.`)) return;
     try {
@@ -140,13 +135,15 @@ export default function Products() {
         </div>
       </div>
 
+
+// Add/Update form
       <Modal
         open={dialog?.mode === "add" || dialog?.mode === "edit"}
         onClose={() => setDialog(null)}
         onSubmit={save}
         title={dialog?.mode === "edit" ? "Update Product" : "Add Product"}
         subtitle={dialog?.mode === "edit" ? `Update details for ${p?.product_name}.` : "Add a product to your inventory."}
-      >
+        >
         <label>Product name<input name="product_name" required maxLength="50" defaultValue={p?.product_name} placeholder="e.g. Bottled Juice" /></label>
         <div className="form-row">
           <label>SKU<input name="sku" required maxLength="30" defaultValue={p?.sku} placeholder="e.g. BEV-003" /></label>
