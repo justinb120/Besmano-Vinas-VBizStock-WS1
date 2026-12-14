@@ -630,7 +630,7 @@ api.post("/movements", adminOnly, wrap(async (req, res) => {
   const type = b.movement_type;
   if (!["STOCK_IN", "STOCK_OUT", "RETURN"].includes(type)) throw bad("Choose a valid movement type.");
   const qty = integer(b.quantity, "Quantity", 1);
-  const ref = text(b.reference_number, "Reference", 100, false);
+  const ref = text(b.reference_number, "Reference", 50, false);
   const remarks = text(b.remarks, "Remarks", 50, false);
   const movementId = await withTx(async (conn) => {
     const { rows: [p] } = await conn.query("SELECT stock_quantity FROM product WHERE product_id = ? FOR UPDATE", [productId]);
