@@ -1,7 +1,13 @@
-import { useEffect, useState } from "react";
-import { api, money } from "../api.js";
+import { 
+  useEffect, useState 
+} from "react";
+import { 
+  api, money 
+} from "../api.js";
 import Modal from "../components/Modal.jsx";
-import { formData, useFetch } from "../components/hooks.js";
+import { 
+  formData, useFetch 
+} from "../components/hooks.js";
 
 /*
   Products = the main table with full CRUD (Create / Read / Update / Delete).
