@@ -124,7 +124,7 @@ export default function Movements() {
           </label>
           <label>Quantity<input name="quantity" type="number" min="1" step="1" required /></label>
         </div>
-        <label>Reference<input name="reference_number" maxLength="100" placeholder="e.g. PO-001" /></label>
+        <label>Reference<input name="reference_number" maxLength="50" placeholder="e.g. PO-001" /></label>
         <label>Remarks<input name="remarks" maxLength="50" /></label>
         <p className="form-error">{formError}</p>
         <button className="primary-btn full-btn" type="submit">Save Movement</button>
