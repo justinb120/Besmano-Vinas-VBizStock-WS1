@@ -87,7 +87,7 @@ export default function Sales() {
         <div className="section-toolbar">
           <div>
             <h2>Sale Items</h2>
-            <p>Admins can view sale items; only staff can create sales.</p>
+            <p>Admins can view sale items; only staff can add a sales.</p>
           </div>
         </div>
       )}
