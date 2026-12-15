@@ -31,13 +31,11 @@ export default function Dashboard() {
       </div>
       <div className="stats-grid">
         <article className="stat-card">
-          <div className="stat-icon purple">▣</div>
           <p>Total Products</p>
           <strong>{d?.products ?? 0}</strong>
           <small>Registered products</small>
         </article>
         <article className="stat-card">
-          <div className="stat-icon green">₱</div>
           <p>Total Sales</p>
           <strong>{money(d?.total_sales ?? 0)}</strong>
           <small>From recorded sales</small>
@@ -46,13 +44,11 @@ export default function Dashboard() {
           </button>
         </article>
         <article className="stat-card">
-          <div className="stat-icon orange">↕</div>
           <p>Inventory Movements</p>
           <strong>{d?.movements ?? 0}</strong>
           <small>Stock activity records</small>
         </article>
         <article className="stat-card">
-          <div className="stat-icon blue">!</div>
           <p>Low Stock Items</p>
           <strong>{d?.low_stock ?? 0}</strong>
           <small>At or below reorder level</small>
