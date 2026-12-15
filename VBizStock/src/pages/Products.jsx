@@ -151,7 +151,7 @@ export default function Products() {
         >
         <label>Product name<input name="product_name" required maxLength="50" defaultValue={p?.product_name} placeholder="add product name" /></label>
         <div className="form-row">
-          <label>SKU<input name="sku" required maxLength="30" defaultValue={p?.sku} placeholder="add sku" /></label>
+          <label>SKU<input name="sku" required maxLength="30" defaultValue={p?.sku} placeholder="sku code" /></label>
           <label>
             Category
             <select name="category_id" required defaultValue={p?.category_id}>
