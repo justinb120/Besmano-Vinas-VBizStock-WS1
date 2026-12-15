@@ -149,7 +149,7 @@ export default function Products() {
         title={dialog?.mode === "edit" ? "Update Product" : "Add Product"}
         subtitle={dialog?.mode === "edit" ? `Update details for ${p?.product_name}.` : "Add a product to your inventory."}
         >
-        <label>Product name<input name="product_name" required maxLength="50" defaultValue={p?.product_name} placeholder="product name" /></label>
+        <label>Product name<input name="product_name" required maxLength="50" defaultValue={p?.product_name} placeholder="add product name" /></label>
         <div className="form-row">
           <label>SKU<input name="sku" required maxLength="30" defaultValue={p?.sku} placeholder="add sku" /></label>
           <label>
