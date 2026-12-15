@@ -136,7 +136,7 @@ export default function Products() {
 
       <div className="add-product-action">
         <button className="primary-btn add-product-btn" type="button" onClick={openAdd} aria-label="Add Product" title="Add Product">
-          +
+          <span aria-hidden="true">+</span>
         </button>
       </div>
 

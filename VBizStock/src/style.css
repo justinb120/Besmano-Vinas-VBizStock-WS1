@@ -456,12 +456,32 @@ td:first-child {
   transform: translateX(-50%);
 }
 .add-product-btn {
-  width: 48px;
-  height: 48px;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
   padding: 0;
   border-radius: 50%;
-  font-size: 28px;
+  background: linear-gradient(135deg, #7568e8, #5548c4);
+  box-shadow: 0 8px 20px #6759d944, 0 0 0 4px #fff;
+  transition: box-shadow 0.2s, transform 0.2s;
+}
+.add-product-btn span {
+  font-size: 29px;
+  font-weight: 400;
   line-height: 1;
+}
+.add-product-btn:hover {
+  background: linear-gradient(135deg, #8175ef, #5e51d0);
+  box-shadow: 0 10px 24px #6759d955, 0 0 0 4px #fff;
+  transform: translateY(-2px);
+}
+.add-product-btn:active {
+  transform: translateY(0);
+}
+.add-product-btn:focus-visible {
+  outline: 3px solid #9b92ed;
+  outline-offset: 3px;
 }
 .update-btn {
   padding: 6px 9px;
