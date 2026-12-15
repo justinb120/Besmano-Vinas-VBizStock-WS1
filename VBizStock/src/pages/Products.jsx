@@ -66,7 +66,7 @@ export default function Products() {
   const p = dialog?.product;
 
   return (
-    <section className="view">
+    <section className="view products-view">
       {(pageError || products.error || categories.error) && (
         <p className="form-error" role="alert">{pageError || products.error || categories.error}</p>
       )}
@@ -79,7 +79,6 @@ export default function Products() {
           <button className="primary-btn update-btn" type="button" onClick={() => setDialog({ mode: "categories" })}>
             Categories
           </button>
-          <button className="primary-btn" type="button" onClick={openAdd}>＋ Add Product</button>
         </div>
       </div>
       <div className="panel">
@@ -135,8 +134,14 @@ export default function Products() {
         </div>
       </div>
 
+      <div className="add-product-action">
+        <button className="primary-btn add-product-btn" type="button" onClick={openAdd} aria-label="Add Product" title="Add Product">
+          +
+        </button>
+      </div>
 
-// Add/Update and input user pop-up form
+      {/* Add/Update and input user pop-up form */}
+
       <Modal
         open={dialog?.mode === "add" || dialog?.mode === "edit"}
         onClose={() => setDialog(null)}

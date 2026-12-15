@@ -252,6 +252,9 @@ body {
 .view {
   padding: 29px 0 45px;
 }
+.products-view {
+  padding-bottom: 110px;
+}
 .hidden {
   display: none !important;
 }
@@ -444,6 +447,21 @@ td:first-child {
 }
 .primary-btn:hover {
   background: #5548c4;
+}
+.add-product-action {
+  position: fixed;
+  bottom: 24px;
+  left: calc(50% + 122.5px);
+  z-index: 5;
+  transform: translateX(-50%);
+}
+.add-product-btn {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 28px;
+  line-height: 1;
 }
 .update-btn {
   padding: 6px 9px;
@@ -665,6 +683,9 @@ dialog select {
     margin-left: 205px;
     padding: 0 24px;
   }
+  .add-product-action {
+    left: calc(50% + 102.5px);
+  }
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -753,6 +774,10 @@ dialog select {
   .main {
     margin: 0;
     padding: 0 15px;
+  }
+  .add-product-action {
+    left: 50%;
+    bottom: calc(24px + env(safe-area-inset-bottom));
   }
   .topbar {
     height: 75px;
