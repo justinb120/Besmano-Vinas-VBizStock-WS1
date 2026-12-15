@@ -3,12 +3,12 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
 
 const LINKS = [
-  { to: "/dashboard", icon: "▦", label: "Dashboard" },
-  { to: "/products", icon: "□", label: "Products" },
-  { to: "/movements", icon: "↕", label: "Inventory Movements" },
-  { to: "/sales", icon: "₱", label: "Sales" },
-  { to: "/suppliers", icon: "▤", label: "Suppliers" },
-  { to: "/users", icon: "♙", label: "Users" },
+  { to: "/dashboard", label: "Dashboard" },
+  { to: "/products", label: "Products" },
+  { to: "/movements", label: "Inventory Movements" },
+  { to: "/sales", label: "Sales" },
+  { to: "/suppliers", label: "Suppliers" },
+  { to: "/users", label: "Users" },
 ];
 
 export default function Layout({ title, children }) {
