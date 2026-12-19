@@ -575,6 +575,14 @@ td:first-child {
 .sales-detail h3 {
   margin-bottom: 14px;
 }
+.sales-report-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.print-only {
+  display: none;
+}
 .cart-heading,
 .cart-footer {
   display: flex;
@@ -869,5 +877,69 @@ dialog select {
   }
   .table-tools {
     flex-direction: column;
+  }
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  body {
+    background: #fff;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  .sales-detail,
+  .sales-detail * {
+    visibility: visible !important;
+  }
+  .sales-detail {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+  .sales-detail .table-wrap {
+    overflow: visible;
+  }
+  .sales-detail table {
+    white-space: normal;
+  }
+  .sales-detail th,
+  .sales-detail td {
+    padding: 8px;
+    color: #000;
+    border-color: #ccc;
+  }
+  .sales-detail .action-column,
+  .sales-detail .sales-report-actions {
+    display: none !important;
+  }
+  .print-only {
+    display: block;
+  }
+  .print-report-header {
+    margin-bottom: 18px;
+  }
+  .print-report-header h1 {
+    margin: 0 0 5px;
+    font-size: 22px;
+  }
+  .print-report-header p {
+    margin: 0;
+    color: #555;
+    font-size: 11px;
+  }
+  .print-report-summary {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #ccc;
+    font-size: 12px;
   }
 }

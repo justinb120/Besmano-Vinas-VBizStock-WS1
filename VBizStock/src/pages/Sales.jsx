@@ -17,6 +17,7 @@ export default function Sales() {
   const saleItems = items.data || [];
   const cartEntries = Object.entries(cart);
   const total = cartEntries.reduce((s, [, i]) => s + i.quantity * i.unit_price, 0);
+  const salesTotal = saleItems.reduce((sum, item) => sum + Number(item.subtotal || 0), 0);
 
   const addToCart = (p) => {
     const quantity = Number(qty[p.product_id] ?? 1);
@@ -172,18 +173,31 @@ export default function Sales() {
         </div>
       )}
       <div className="panel sales-detail">
+        <div className="print-report-header print-only">
+          <h1>VBizStock Sales Report</h1>
+          <p>Generated: {new Date().toLocaleString("en-PH")}</p>
+        </div>
         <div className="cart-heading">
           <h3>Sale Items</h3>
-          {isStaff && (
-            <button className="delete-btn" type="button" disabled={!saleItems.length} onClick={clearItems}>Clear History</button>
-          )}
+          <div className="sales-report-actions">
+            <button className="primary-btn" type="button" disabled={!saleItems.length} onClick={() => window.print()}>
+              Print Report
+            </button>
+            {isStaff && (
+              <button className="delete-btn" type="button" disabled={!saleItems.length} onClick={clearItems}>Clear History</button>
+            )}
+          </div>
+        </div>
+        <div className="print-report-summary print-only">
+          <span>{saleItems.length} sale item{saleItems.length === 1 ? "" : "s"}</span>
+          <strong>Total Sales: {money(salesTotal)}</strong>
         </div>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>Sale ID</th><th>Product</th><th>Quantity</th><th>Unit Price</th><th>Discount</th><th>Subtotal</th>
-                {isStaff && <th>Action</th>}
+                {isStaff && <th className="action-column">Action</th>}
               </tr>
             </thead>
             <tbody>
@@ -196,7 +210,7 @@ export default function Sales() {
                     <td>{money(i.unit_price)}</td>
                     <td>{money(i.discount)}</td>
                     <td>{money(i.subtotal)}</td>
-                    {isStaff && <td><button className="delete-btn" type="button" onClick={() => removeItem(i)}>Delete</button></td>}
+                    {isStaff && <td className="action-column"><button className="delete-btn" type="button" onClick={() => removeItem(i)}>Delete</button></td>}
                   </tr>
                 ))
               ) : (
